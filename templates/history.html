@@ -1,0 +1,275 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Session History | RMON2 Traffic Profiler</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+
+<header class="topbar">
+
+    <div class="brand">
+        <div class="brand-icon">R2</div>
+
+        <div>
+            <h1>RMON2 Traffic Profiler</h1>
+            <p>Application-layer network monitoring</p>
+        </div>
+    </div>
+
+    <nav>
+        <a href="/">Dashboard</a>
+        <a class="active" href="/history">Session History</a>
+    </nav>
+
+    <div class="status">
+        <span></span> Local monitoring
+    </div>
+
+</header>
+
+
+<main class="container">
+
+    <!-- PAGE INTRODUCTION -->
+
+    <section class="welcome">
+
+        <div>
+            <p class="eyebrow">HISTORICAL MONITORING</p>
+
+            <h2>Session History</h2>
+
+            <p>
+                Review previously captured and analyzed network traffic
+                sessions stored in the SQLite database.
+            </p>
+        </div>
+
+        <div class="welcome-mark">HISTORY</div>
+
+    </section>
+
+
+    <!-- SUMMARY -->
+
+    <section class="metric-grid">
+
+        <div class="metric-card">
+            <p>Total Sessions</p>
+
+            <h3>{{ history|length }}</h3>
+
+            <span>Stored analysis records</span>
+        </div>
+
+        <div class="metric-card">
+            <p>Offline Sessions</p>
+
+            <h3>
+                {{ history|selectattr('capture_type', 'equalto', 'Offline PCAP')|list|length }}
+            </h3>
+
+            <span>Uploaded PCAP analyses</span>
+        </div>
+
+        <div class="metric-card">
+            <p>Live Sessions</p>
+
+            <h3>
+                {{ history|selectattr('capture_type', 'equalto', 'Live Capture')|list|length }}
+            </h3>
+
+            <span>Live packet captures</span>
+        </div>
+
+        <div class="metric-card">
+            <p>Monitoring Status</p>
+
+            <h3>Active</h3>
+
+            <span>Local SQLite storage</span>
+        </div>
+
+    </section>
+
+
+    <!-- SESSION TABLE -->
+
+    <section class="panel table-panel">
+
+        <div class="panel-heading">
+
+            <div>
+                <p class="eyebrow">DATABASE RECORDS</p>
+                <h3>Previous Analysis Sessions</h3>
+            </div>
+
+            <a href="/" class="history-link">
+                + New Analysis
+            </a>
+
+        </div>
+
+
+        {% if history %}
+
+        <div class="table-scroll">
+
+            <table>
+
+                <thead>
+                    <tr>
+                        <th>Session ID</th>
+                        <th>Filename</th>
+                        <th>Capture Type</th>
+                        <th>Packets</th>
+                        <th>Total Traffic</th>
+                        <th>Average Mbps</th>
+                        <th>Duration</th>
+                        <th>Date & Time</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+
+
+                <tbody>
+
+                    {% for session in history %}
+
+                    <tr>
+
+                        <td>
+                            <strong>#{{ session.id }}</strong>
+                        </td>
+
+                        <td>
+                            <strong>{{ session.filename }}</strong>
+                        </td>
+
+                        <td>
+                            {% if session.capture_type == "Live Capture" %}
+                                <span class="history-badge live-badge">
+                                    Live Capture
+                                </span>
+                            {% else %}
+                                <span class="history-badge offline-badge">
+                                    Offline PCAP
+                                </span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            {{ "{:,}".format(session.total_packets or 0) }}
+                        </td>
+
+                        <td>
+                            {{ "%.2f"|format((session.total_bytes or 0) / 1024) }} KB
+                        </td>
+
+                        <td>
+                            {{ "%.4f"|format(session.average_mbps or 0) }}
+                        </td>
+
+                        <td>
+                            {{ "%.2f"|format(session.duration or 0) }} s
+                        </td>
+
+                        <td>
+                            {{ session.created_at }}
+                        </td>
+
+                        <td>
+                            <a class="view-button"
+                               href="{{ url_for('report', session_id=session.id) }}">
+                                View Report →
+                            </a>
+                        </td>
+
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        {% else %}
+
+        <!-- EMPTY HISTORY -->
+
+        <div class="empty-state">
+
+            <div class="empty-symbol">◷</div>
+
+            <p class="eyebrow">NO RECORDS FOUND</p>
+
+            <h2>No Analysis Sessions Yet</h2>
+
+            <p>
+                Your previous traffic analysis sessions will appear here
+                after you upload a PCAP file or perform a live capture.
+            </p>
+
+            <br>
+
+            <a href="/" class="history-link">
+                Go to Dashboard →
+            </a>
+
+        </div>
+
+        {% endif %}
+
+    </section>
+
+
+    <!-- INFORMATION -->
+
+    <section class="panel recommendation-panel">
+
+        <div class="panel-heading">
+            <div>
+                <p class="eyebrow">HISTORICAL DATA MANAGEMENT</p>
+                <h3>About Session History</h3>
+            </div>
+        </div>
+
+        <div class="recommendation">
+            Each analysis is stored as a separate session in the SQLite
+            database. Previous records remain available when you restart
+            the Flask application.
+        </div>
+
+        <div class="recommendation">
+            Select View Report to revisit the protocol distribution,
+            application statistics, host profiling and traffic
+            recommendations for an individual session.
+        </div>
+
+    </section>
+
+
+    <footer>
+
+        <p>RMON2 Traffic Profiler · Historical Monitoring Module</p>
+
+        <p>
+            Session records are retrieved from the local SQLite database.
+        </p>
+
+    </footer>
+
+</main>
+
+</body>
+</html>

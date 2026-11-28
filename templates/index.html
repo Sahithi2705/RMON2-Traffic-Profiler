@@ -1,0 +1,464 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RMON2 | Network Traffic Profiler</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+<header class="topbar">
+    <div class="brand">
+        <div class="brand-icon">R2</div>
+        <div>
+            <h1>RMON2 Traffic Profiler</h1>
+            <p>Application-layer network monitoring</p>
+        </div>
+    </div>
+
+    <nav>
+        <a class="active" href="/">Dashboard</a>
+        <a href="/history">Session History</a>
+    </nav>
+
+    <div class="status"><span></span> Local monitoring</div>
+</header>
+
+<main class="container">
+
+    <section class="welcome">
+        <div>
+            <p class="eyebrow">NETWORK MONITORING SYSTEM</p>
+            <h2>Traffic Analysis Dashboard</h2>
+            <p>Capture, classify and monitor network traffic through an RMON2-inspired profiling system.</p>
+        </div>
+        <div class="welcome-mark">RMON2</div>
+    </section>
+
+    {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            <div class="flash-list">
+                {% for message in messages %}
+                    <div class="flash">{{ message }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    <!-- CAPTURE OPTIONS -->
+
+    <section class="capture-grid">
+
+        <div class="panel capture-panel">
+            <div class="panel-heading">
+                <div>
+                    <p class="eyebrow">OFFLINE ANALYSIS</p>
+                    <h3>Upload PCAP File</h3>
+                </div>
+                <span class="panel-icon">↑</span>
+            </div>
+
+            <p class="muted">Analyze previously captured network traffic from a PCAP or PCAPNG file.</p>
+
+            <form action="/upload" method="POST" enctype="multipart/form-data">
+                <label class="field-label" for="pcap_file">Select capture file</label>
+                <input type="file" id="pcap_file" name="pcap_file"
+                       accept=".pcap,.pcapng" required>
+                <button class="button primary" type="submit">Analyze PCAP</button>
+            </form>
+        </div>
+
+        <div class="panel capture-panel">
+            <div class="panel-heading">
+                <div>
+                    <p class="eyebrow">LIVE MONITORING</p>
+                    <h3>Capture Live Traffic</h3>
+                </div>
+                <span class="panel-icon">⌁</span>
+            </div>
+
+            <p class="muted">Capture up to 100 packets from a selected network interface.</p>
+
+            <form action="/live" method="POST">
+                <label class="field-label" for="interface">Network interface</label>
+
+                <select name="interface" id="interface" required>
+                    <option value="">Choose an interface</option>
+                    {% for interface in interfaces %}
+                        <option value="{{ interface.name }}">
+                            {{ interface.name }} — {{ interface.ip_address }}
+                        </option>
+                    {% endfor %}
+                </select>
+
+                <button class="button secondary" type="submit">Start Live Capture</button>
+            </form>
+        </div>
+
+    </section>
+
+    <!-- LATEST ANALYSIS -->
+
+    {% if latest %}
+
+        {% set s = latest.session %}
+
+        <section class="section-heading">
+            <div>
+                <p class="eyebrow">LATEST ANALYSIS</p>
+                <h2>Traffic Overview</h2>
+                <p class="muted">
+                    {{ s.filename }} · {{ s.capture_type }} · {{ s.created_at }}
+                </p>
+            </div>
+
+            <span class="session-tag">Session #{{ s.id }}</span>
+        </section>
+
+        <!-- SUMMARY CARDS -->
+
+        <section class="metric-grid">
+
+            <div class="metric-card">
+                <p>Total Packets</p>
+                <h3>{{ "{:,}".format(s.total_packets or 0) }}</h3>
+                <span>Packets analyzed</span>
+            </div>
+
+            <div class="metric-card">
+                <p>Total Traffic</p>
+                <h3>{{ "%.2f"|format((s.total_bytes or 0) / 1024) }} KB</h3>
+                <span>Captured data volume</span>
+            </div>
+
+            <div class="metric-card">
+                <p>Average Bandwidth</p>
+                <h3>{{ "%.4f"|format(s.average_mbps or 0) }}</h3>
+                <span>Mbps during capture</span>
+            </div>
+
+            <div class="metric-card">
+                <p>Capture Duration</p>
+                <h3>{{ "%.2f"|format(s.duration or 0) }} s</h3>
+                <span>Observed time interval</span>
+            </div>
+
+        </section>
+
+        <!-- CHARTS -->
+
+        <section class="charts-grid">
+
+            <div class="panel chart-panel">
+                <div class="panel-heading">
+                    <div>
+                        <p class="eyebrow">PROTOCOL DISTRIBUTION</p>
+                        <h3>Network Protocols</h3>
+                    </div>
+                </div>
+
+                <div class="chart-wrap">
+                    <canvas id="protocolChart"></canvas>
+                </div>
+            </div>
+
+            <div class="panel chart-panel">
+                <div class="panel-heading">
+                    <div>
+                        <p class="eyebrow">APPLICATION DISTRIBUTION</p>
+                        <h3>Application Traffic</h3>
+                    </div>
+                </div>
+
+                <div class="chart-wrap">
+                    <canvas id="applicationChart"></canvas>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- PROTOCOL STATISTICS -->
+
+        <section class="panel table-panel">
+            <div class="panel-heading">
+                <div>
+                    <p class="eyebrow">PROTOCOL ANALYSIS</p>
+                    <h3>Protocol Statistics</h3>
+                </div>
+            </div>
+
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Protocol</th>
+                            <th>Packets</th>
+                            <th>Bytes</th>
+                            <th>Packet Share</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for item in latest.protocols %}
+                        <tr>
+                            <td><strong>{{ item.protocol }}</strong></td>
+                            <td>{{ "{:,}".format(item.packets or 0) }}</td>
+                            <td>{{ "{:,}".format(item.bytes or 0) }}</td>
+                            <td>{{ "%.2f"|format(item.percentage or 0) }}%</td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="4" class="empty">No protocol statistics available.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- APPLICATION STATISTICS -->
+
+        <section class="panel table-panel">
+            <div class="panel-heading">
+                <div>
+                    <p class="eyebrow">APPLICATION PROFILING</p>
+                    <h3>Application Statistics</h3>
+                </div>
+            </div>
+
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Application</th>
+                            <th>Packets</th>
+                            <th>Bytes</th>
+                            <th>Traffic Share</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for item in latest.applications %}
+                        <tr>
+                            <td><strong>{{ item.application }}</strong></td>
+                            <td>{{ "{:,}".format(item.packets or 0) }}</td>
+                            <td>{{ "{:,}".format(item.bytes or 0) }}</td>
+                            <td>
+                                <div class="share-cell">
+                                    <div class="progress">
+                                        <span style="width: {{ [item.percentage or 0, 100]|min }}%"></span>
+                                    </div>
+                                    {{ "%.2f"|format(item.percentage or 0) }}%
+                                </div>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="4" class="empty">No application statistics available.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- HOST STATISTICS -->
+
+        <section class="panel table-panel">
+            <div class="panel-heading">
+                <div>
+                    <p class="eyebrow">HOST PROFILING</p>
+                    <h3>Host Statistics</h3>
+                </div>
+            </div>
+
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>IP Address</th>
+                            <th>Sent Packets</th>
+                            <th>Received Packets</th>
+                            <th>Sent Bytes</th>
+                            <th>Received Bytes</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for host in latest.hosts %}
+                        <tr>
+                            <td><strong>{{ host.ip }}</strong></td>
+                            <td>{{ host.sent_packets }}</td>
+                            <td>{{ host.received_packets }}</td>
+                            <td>{{ "{:,}".format(host.sent_bytes or 0) }}</td>
+                            <td>{{ "{:,}".format(host.received_bytes or 0) }}</td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="empty">No host statistics available.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- HOST-TO-HOST CONVERSATIONS -->
+
+        <section class="panel table-panel">
+            <div class="panel-heading">
+                <div>
+                    <p class="eyebrow">CONVERSATION ANALYSIS</p>
+                    <h3>Host-to-Host Conversations</h3>
+                </div>
+            </div>
+
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Source IP</th>
+                            <th>Destination IP</th>
+                            <th>Packets</th>
+                            <th>Bytes</th>
+                            <th>Applications</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for conversation in latest.conversations %}
+                        <tr>
+                            <td>{{ conversation.source_ip }}</td>
+                            <td>{{ conversation.destination_ip }}</td>
+                            <td>{{ conversation.packets }}</td>
+                            <td>{{ "{:,}".format(conversation.bytes or 0) }}</td>
+
+                            <td>
+                                {% if conversation.applications is string %}
+                                    {{ conversation.applications
+                                       |replace('[', '')
+                                       |replace(']', '')
+                                       |replace('"', '')
+                                       |replace("'", '') }}
+                                {% else %}
+                                    {{ conversation.applications|join(", ") }}
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="empty">No conversations available.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- TRAFFIC RECOMMENDATIONS -->
+
+        <section class="panel recommendation-panel">
+            <div class="panel-heading">
+                <div>
+                    <p class="eyebrow">RULE-BASED INSIGHTS</p>
+                    <h3>Traffic Recommendations</h3>
+                </div>
+            </div>
+
+            {% for recommendation in recommendations %}
+                <div class="recommendation">{{ recommendation }}</div>
+            {% endfor %}
+        </section>
+
+        <!-- CHART.JS -->
+
+        <script>
+            const protocolData = {{ latest.protocols | tojson }};
+            const applicationData = {{ latest.applications | tojson }};
+
+            new Chart(document.getElementById("protocolChart"), {
+                type: "doughnut",
+
+                data: {
+                    labels: protocolData.map(item => item.protocol),
+
+                    datasets: [{
+                        data: protocolData.map(item => item.packets)
+                    }]
+                },
+
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+
+                    plugins: {
+                        legend: {
+                            position: "bottom"
+                        }
+                    }
+                }
+            });
+
+            new Chart(document.getElementById("applicationChart"), {
+                type: "bar",
+
+                data: {
+                    labels: applicationData.map(item => item.application),
+
+                    datasets: [{
+                        label: "Traffic (bytes)",
+                        data: applicationData.map(item => item.bytes),
+                        borderRadius: 6
+                    }]
+                },
+
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+        </script>
+
+    {% else %}
+
+        <!-- EMPTY DASHBOARD -->
+
+        <section class="empty-state">
+            <div class="empty-symbol">⌁</div>
+
+            <p class="eyebrow">READY TO ANALYZE</p>
+
+            <h2>No traffic session yet</h2>
+
+            <p>
+                Upload a PCAP file or start a live capture to populate
+                your network monitoring dashboard.
+            </p>
+        </section>
+
+    {% endif %}
+
+    <footer>
+        <p>RMON2 Traffic Profiler · Academic Network Monitoring Prototype</p>
+        <p>Application classification is based on observable packet metadata and ports.</p>
+    </footer>
+
+</main>
+
+</body>
+</html>
