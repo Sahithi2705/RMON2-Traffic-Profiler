@@ -145,7 +145,7 @@ Suggested screenshots:
 - Host statistics and conversations
 - Session history
 
-See [Screenshot Guide](docs/screenshots/README.md).
+
 
 ## Analysis Method and Limitations
 
